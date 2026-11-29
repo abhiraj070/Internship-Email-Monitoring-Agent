@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from unittest.mock import MagicMock
 
 import pytest
@@ -18,7 +19,8 @@ def test_cloud_state_persists_only_confirmed_alerts_and_hashes(tmp_path):
     notifier.send_notification.return_value = False
     service = AgentService(gmail, CloudState(path), classifier, notifier)
     assert service.run_once()['notifications_failed'] == 1
-    assert not path.exists()
+    assert not CloudState(path).is_processed(email.message_id)
+    assert CloudState(path).has_relevant_for_date(date(2026, 11, 29))
     notifier.send_notification.return_value = True
     assert service.run_once()['notifications_sent'] == 1
     serialized = path.read_text()

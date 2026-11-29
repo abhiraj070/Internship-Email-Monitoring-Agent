@@ -15,7 +15,10 @@ class CloudState:
         self.path = path
         data = json.loads(path.read_text()) if path.exists() else []
         self.last_checked_date = None
+        self.relevant_date = None
         if isinstance(data, dict):
+            if data.get("relevant_date") is not None:
+                self.relevant_date = date.fromisoformat(data["relevant_date"])
             checkpoint = data.get("last_checked_date")
             if checkpoint is not None:
                 self.last_checked_date = date.fromisoformat(checkpoint)
@@ -33,6 +36,13 @@ class CloudState:
 
     def get_last_checked_date(self):
         return self.last_checked_date
+
+    def has_relevant_for_date(self, day: date) -> bool:
+        return self.relevant_date == day
+
+    def mark_date_relevant(self, day: date) -> None:
+        self.relevant_date = day
+        self._save()
 
     def set_last_checked_date(self, day: date) -> None:
         self.last_checked_date = day
@@ -54,5 +64,6 @@ class CloudState:
         temporary.write_text(json.dumps({
             "processed_ids": sorted(self.processed),
             "last_checked_date": self.last_checked_date.isoformat() if self.last_checked_date else None,
+            "relevant_date": self.relevant_date.isoformat() if self.relevant_date else None,
         }) + "\n")
         temporary.replace(self.path)

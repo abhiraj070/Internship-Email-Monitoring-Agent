@@ -59,6 +59,16 @@ class StorageEngine:
             with conn:
                 conn.execute("INSERT OR REPLACE INTO monitor_state VALUES ('last_checked_date', ?)", (day.isoformat(),))
 
+    def has_relevant_for_date(self, day: date) -> bool:
+        with closing(self._get_connection()) as conn:
+            row = conn.execute("SELECT value FROM monitor_state WHERE key = 'relevant_date'").fetchone()
+            return row is not None and row[0] == day.isoformat()
+
+    def mark_date_relevant(self, day: date) -> None:
+        with closing(self._get_connection()) as conn:
+            with conn:
+                conn.execute("INSERT OR REPLACE INTO monitor_state VALUES ('relevant_date', ?)", (day.isoformat(),))
+
     def is_processed(self, message_id: str) -> bool:
         """Check if a specific message ID has already been processed."""
         with closing(self._get_connection()) as conn:

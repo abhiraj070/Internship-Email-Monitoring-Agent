@@ -3,6 +3,7 @@ Unit tests for DiscordNotifier.
 """
 
 from unittest.mock import patch, MagicMock
+from datetime import date
 from agent.models import EmailMessage, ClassificationResult, EmailCategory, Priority
 from agent.notifier import DiscordNotifier, PRIORITY_COLORS
 
@@ -92,3 +93,20 @@ def test_send_notification_success(mock_post):
     payload = mock_post.call_args[1]["json"]
     assert "content" in payload
     assert "embeds" in payload
+
+
+@patch("agent.notifier.requests.post")
+def test_no_matches_message_has_checked_date(mock_post):
+    mock_post.return_value.status_code = 200
+    notifier = DiscordNotifier("https://discord.com/api/webhooks/mock")
+    assert notifier.send_no_matches(date(2026, 11, 29))
+    payload = mock_post.call_args.kwargs["json"]
+    assert "No internship emails found for 29/11/2026 (IST)" in payload["content"]
+    assert "unread" in payload["content"]
+    assert payload["allowed_mentions"] == {"parse": []}
+
+
+@patch("agent.notifier.requests.post")
+def test_no_matches_dry_run_does_not_send(mock_post):
+    assert DiscordNotifier().send_no_matches(date(2026, 11, 29), dry_run=True)
+    mock_post.assert_not_called()

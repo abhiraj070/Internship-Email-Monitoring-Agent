@@ -4,6 +4,7 @@ Formats messages according to the exact project specification.
 """
 
 import logging
+from datetime import date
 import time
 from typing import Optional, Dict, Any
 import requests
@@ -120,6 +121,24 @@ class DiscordNotifier:
             "allowed_mentions": {"parse": []},
         }
 
+        return self._send_payload(payload)
+
+    def send_no_matches(self, day: date, dry_run: bool = False) -> bool:
+        """Confirm a successful daily check with no relevant unread emails."""
+        content = (
+            f"No internship emails found for {day:%d/%m/%Y} (IST).\n"
+            "No relevant unread internship emails were found during the daily check."
+        )
+        if dry_run:
+            logger.info("Notification Dry Run:\n%s", content)
+            return True
+        return self._send_payload({"content": content, "allowed_mentions": {"parse": []}})
+
+    def _send_payload(self, payload: Dict[str, Any]) -> bool:
+        """Deliver alerts and daily confirmations using the same retry policy."""
+        if not self.webhook_url:
+            logger.error("DISCORD_WEBHOOK_URL is not configured; notification remains pending.")
+            return False
         max_retries = 3
         for attempt in range(1, max_retries + 1):
             try:
@@ -132,7 +151,7 @@ class DiscordNotifier:
                 )
 
                 if response.status_code == 204 or response.status_code == 200:
-                    logger.info("Successfully dispatched Discord notification for msg %s", email.message_id)
+                    logger.info("Successfully dispatched Discord notification")
                     return True
 
                 if response.status_code == 429:

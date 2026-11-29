@@ -49,6 +49,16 @@ class AgentService:
         totals = self._empty_stats()
         while day <= latest:
             stats = self._process_day(day, dry_run)
+            if (not stats["relevant"] and not stats["fetch_failed"]
+                    and not stats["notifications_failed"]
+                    and not self.storage.has_relevant_for_date(day)):
+                success = self.notifier.send_no_matches(day, dry_run=dry_run)
+                if dry_run:
+                    stats["notifications_previewed"] += 1
+                elif success:
+                    stats["no_matches_sent"] += 1
+                else:
+                    stats["notifications_failed"] += 1
             for key in totals:
                 totals[key] += stats[key]
             if stats["notifications_failed"] or stats["fetch_failed"]:
@@ -64,6 +74,7 @@ class AgentService:
             "retrieved", "unprocessed", "relevant", "notifications_sent",
             "notifications_failed", "notifications_previewed", "skipped_already_processed",
             "fetch_failed",
+            "no_matches_sent",
         ), 0)
 
     def _process_day(self, day: date, dry_run: bool) -> Dict[str, Any]:
@@ -77,7 +88,7 @@ class AgentService:
         6. Generate a concise summary.
         7. Send a Discord notification for relevant emails.
         8. Record processed email IDs.
-        9. If nothing relevant is found, do not send unnecessary notifications.
+        9. The caller confirms a successful day with no relevant emails.
         """
         stats = self._empty_stats()
 
@@ -126,6 +137,10 @@ class AgentService:
             # 7. Send Discord notification for relevant emails
             if classification.is_relevant:
                 stats["relevant"] += 1
+                if not dry_run:
+                    # Remember relevance across partial failures and restarts,
+                    # even if the user reads the message before the next retry.
+                    self.storage.mark_date_relevant(day)
                 success = self.notifier.send_notification(
                     email=email_msg,
                     classification=classification,
