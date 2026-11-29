@@ -6,7 +6,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 from typing import List, Optional
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from agent.models import ProcessedRecord
 from agent.config import settings
 
@@ -28,6 +28,7 @@ class StorageEngine:
         """Initialize the processed_emails table schema."""
         with closing(self._get_connection()) as conn:
             with conn:
+                conn.execute("CREATE TABLE IF NOT EXISTS monitor_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
                 conn.execute(
                     """
                     CREATE TABLE IF NOT EXISTS processed_emails (
@@ -47,6 +48,16 @@ class StorageEngine:
                     CREATE INDEX IF NOT EXISTS idx_thread_id ON processed_emails (thread_id)
                     """
                 )
+
+    def get_last_checked_date(self) -> Optional[date]:
+        with closing(self._get_connection()) as conn:
+            row = conn.execute("SELECT value FROM monitor_state WHERE key = 'last_checked_date'").fetchone()
+            return date.fromisoformat(row[0]) if row else None
+
+    def set_last_checked_date(self, day: date) -> None:
+        with closing(self._get_connection()) as conn:
+            with conn:
+                conn.execute("INSERT OR REPLACE INTO monitor_state VALUES ('last_checked_date', ?)", (day.isoformat(),))
 
     def is_processed(self, message_id: str) -> bool:
         """Check if a specific message ID has already been processed."""
@@ -123,3 +134,4 @@ class StorageEngine:
         with closing(self._get_connection()) as conn:
             with conn:
                 conn.execute("DELETE FROM processed_emails")
+                conn.execute("DELETE FROM monitor_state")

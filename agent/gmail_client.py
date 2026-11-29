@@ -103,7 +103,7 @@ class GmailClient:
         """Fetch list of message IDs matching the search query."""
         if not self.service:
             logger.error("Gmail service not initialized. Call authenticate() first.")
-            return []
+            raise RuntimeError("Gmail service not initialized")
 
         search_query = query if query is not None else settings.GMAIL_SEARCH_QUERY
         # This is a page size, not a total cap: processed unread emails remain

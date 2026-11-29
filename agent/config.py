@@ -30,6 +30,8 @@ class Settings:
     DATABASE_PATH: Path = DATA_DIR / "processed_emails.db"
 
     # Execution Loop
+    MONITOR_START_DATE: str = os.getenv("MONITOR_START_DATE", "2026-11-29")
+    DAILY_CHECK_HOUR: int = 20  # 8 PM India Standard Time
     CHECK_INTERVAL_SECONDS: int = int(os.getenv("CHECK_INTERVAL_SECONDS", "300"))
     LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
 

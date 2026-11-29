@@ -66,8 +66,10 @@ def check_status():
     print("=== Internship Email Monitoring Agent Status ===")
     print(f"Database Path    : {settings.DATABASE_PATH}")
     print(f"Total Processed  : {total} emails")
+    print(f"Last Checked Date: {storage.get_last_checked_date() or 'Not yet checked'}")
+    print(f"Daily Schedule   : 20:00 IST, starting {settings.MONITOR_START_DATE}")
     print(f"Check Interval   : {settings.CHECK_INTERVAL_SECONDS} seconds")
-    print(f"Search Query     : '{settings.GMAIL_SEARCH_QUERY}'")
+    print("Search Query     : unread emails within each pending IST calendar date")
     print(f"Gmail Token Path : {settings.GMAIL_TOKEN_PATH} (Exists: {settings.GMAIL_TOKEN_PATH.exists()})")
     print(f"Discord Webhook  : {'Configured' if settings.DISCORD_WEBHOOK_URL else 'Not set'}")
 
@@ -149,7 +151,7 @@ def main():
         print("Running single monitoring cycle...")
         stats = service.run_once(dry_run=args.dry_run)
         print("Cycle completed:", stats)
-        if stats["notifications_failed"]:
+        if stats["notifications_failed"] or stats["fetch_failed"]:
             sys.exit(1)
     else:
         service.start_loop(interval_seconds=args.interval, dry_run=args.dry_run)

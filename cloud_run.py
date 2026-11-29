@@ -21,7 +21,7 @@ def main():
         raise SystemExit("Gmail authorization failed. Regenerate GMAIL_TOKEN_JSON locally.")
     stats = AgentService(gmail_client=gmail, storage=state).run_once()
     print("Email monitoring cycle:", stats)
-    if stats["notifications_failed"]:
+    if stats["notifications_failed"] or stats["fetch_failed"]:
         raise SystemExit("Some alerts were not delivered; they remain eligible for retry.")
 
 

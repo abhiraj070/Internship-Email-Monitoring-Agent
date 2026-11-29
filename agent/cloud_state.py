@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from datetime import date
 from pathlib import Path
 
 from agent.models import ProcessedRecord
@@ -13,6 +14,12 @@ class CloudState:
     def __init__(self, path: Path):
         self.path = path
         data = json.loads(path.read_text()) if path.exists() else []
+        self.last_checked_date = None
+        if isinstance(data, dict):
+            checkpoint = data.get("last_checked_date")
+            if checkpoint is not None:
+                self.last_checked_date = date.fromisoformat(checkpoint)
+            data = data.get("processed_ids")
         if not isinstance(data, list) or any(
             not isinstance(item, str) or len(item) != 64
             or any(c not in "0123456789abcdef" for c in item)
@@ -24,6 +31,13 @@ class CloudState:
     def is_processed(self, message_id: str) -> bool:
         return self._key(message_id) in self.processed
 
+    def get_last_checked_date(self):
+        return self.last_checked_date
+
+    def set_last_checked_date(self, day: date) -> None:
+        self.last_checked_date = day
+        self._save()
+
     @staticmethod
     def _key(message_id: str) -> str:
         return hashlib.sha256(message_id.encode()).hexdigest()
@@ -32,7 +46,13 @@ class CloudState:
         if not record.notification_sent and record.category != "NOT_RELEVANT":
             return
         self.processed.add(self._key(record.message_id))
+        self._save()
+
+    def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(sorted(self.processed)) + "\n")
+        temporary.write_text(json.dumps({
+            "processed_ids": sorted(self.processed),
+            "last_checked_date": self.last_checked_date.isoformat() if self.last_checked_date else None,
+        }) + "\n")
         temporary.replace(self.path)

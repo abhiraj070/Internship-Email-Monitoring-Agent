@@ -7,7 +7,7 @@ import logging
 import signal
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, time as day_time, timedelta, timezone
 from typing import Dict, Any, Optional
 
 from agent.config import settings
@@ -18,6 +18,7 @@ from agent.notifier import DiscordNotifier
 from agent.models import ProcessedRecord
 
 logger = logging.getLogger(__name__)
+IST = timezone(timedelta(hours=5, minutes=30))
 
 
 class AgentService:
@@ -36,7 +37,36 @@ class AgentService:
         self.notifier = notifier or DiscordNotifier()
         self._running = False
 
-    def run_once(self, dry_run: bool = False) -> Dict[str, Any]:
+    def run_once(self, dry_run: bool = False, now: Optional[datetime] = None) -> Dict[str, Any]:
+        """Check each pending calendar date after 8 PM IST, oldest first."""
+        current = now.astimezone(IST) if now else datetime.now(IST)
+        start = date.fromisoformat(settings.MONITOR_START_DATE)
+        last = self.storage.get_last_checked_date()
+        day = max(start, last + timedelta(days=1)) if last else start
+        latest = current.date()
+        if current.hour < settings.DAILY_CHECK_HOUR:
+            latest -= timedelta(days=1)
+        totals = self._empty_stats()
+        while day <= latest:
+            stats = self._process_day(day, dry_run)
+            for key in totals:
+                totals[key] += stats[key]
+            if stats["notifications_failed"] or stats["fetch_failed"]:
+                break
+            if not dry_run:
+                self.storage.set_last_checked_date(day)
+            day += timedelta(days=1)
+        return totals
+
+    @staticmethod
+    def _empty_stats():
+        return dict.fromkeys((
+            "retrieved", "unprocessed", "relevant", "notifications_sent",
+            "notifications_failed", "notifications_previewed", "skipped_already_processed",
+            "fetch_failed",
+        ), 0)
+
+    def _process_day(self, day: date, dry_run: bool) -> Dict[str, Any]:
         """
         Executes a single monitoring cycle:
         1. Retrieve newly received emails.
@@ -49,24 +79,21 @@ class AgentService:
         8. Record processed email IDs.
         9. If nothing relevant is found, do not send unnecessary notifications.
         """
-        stats = {
-            "retrieved": 0,
-            "unprocessed": 0,
-            "relevant": 0,
-            "notifications_sent": 0,
-            "notifications_failed": 0,
-            "notifications_previewed": 0,
-            "skipped_already_processed": 0,
-        }
+        stats = self._empty_stats()
 
         logger.info("Starting email monitoring cycle...")
 
         # 1. Retrieve newly received emails
-        message_ids = self.gmail.list_unprocessed_message_ids()
+        midnight = datetime.combine(day, day_time.min, tzinfo=IST)
+        # Epoch boundaries avoid Gmail's default Pacific-time date interpretation.
+        # after is exclusive, so include the midnight second explicitly.
+        query = (f"is:unread after:{int(midnight.timestamp()) - 1} "
+                 f"before:{int((midnight + timedelta(days=1)).timestamp())}")
+        message_ids = self.gmail.list_unprocessed_message_ids(query=query)
         stats["retrieved"] = len(message_ids)
 
         if not message_ids:
-            logger.info("No candidate emails found matching query '%s'", settings.GMAIL_SEARCH_QUERY)
+            logger.info("No unread emails found for %s (IST)", day)
             return stats
 
         for msg_id in message_ids:
@@ -81,6 +108,7 @@ class AgentService:
             # 3. Extract relevant information
             email_msg = self.gmail.get_email_message(msg_id)
             if not email_msg:
+                stats["fetch_failed"] += 1
                 logger.warning("Could not retrieve email message for id %s", msg_id)
                 continue
 

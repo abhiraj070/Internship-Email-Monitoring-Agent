@@ -32,7 +32,7 @@ def test_undelivered_email_remains_eligible(tmp_path, dry_run, delivered):
     notifier.send_notification.return_value = True
     assert service.run_once()["notifications_sent"] == 1
     assert storage.is_processed(email.message_id)
-    assert service.run_once()["skipped_already_processed"] == 1
+    assert service.run_once()["retrieved"] == 0
 
 
 def test_old_failed_records_can_be_retried(tmp_path):

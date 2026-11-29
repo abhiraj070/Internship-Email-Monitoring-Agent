@@ -24,6 +24,7 @@ def make_dummy_email(msg_id: str = "msg_1") -> EmailMessage:
 def test_agent_service_cycle_skips_processed():
     mock_gmail = MagicMock()
     mock_storage = MagicMock()
+    mock_storage.get_last_checked_date.return_value = None
     mock_classifier = MagicMock()
     mock_notifier = MagicMock()
 
@@ -62,6 +63,7 @@ def test_agent_service_cycle_skips_processed():
 def test_agent_service_cycle_relevant_notified():
     mock_gmail = MagicMock()
     mock_storage = MagicMock()
+    mock_storage.get_last_checked_date.return_value = None
     mock_classifier = MagicMock()
     mock_notifier = MagicMock()
 
@@ -111,6 +113,7 @@ def test_agent_service_cycle_relevant_notified():
 def test_agent_service_cycle_non_relevant_no_notification():
     mock_gmail = MagicMock()
     mock_storage = MagicMock()
+    mock_storage.get_last_checked_date.return_value = None
     mock_classifier = MagicMock()
     mock_notifier = MagicMock()
 

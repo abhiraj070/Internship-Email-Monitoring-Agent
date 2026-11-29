@@ -25,9 +25,10 @@ def test_cloud_state_persists_only_confirmed_alerts_and_hashes(tmp_path):
     assert email.message_id not in serialized
     assert email.subject not in serialized
     assert email.sender_email not in serialized
-    assert len(json.loads(serialized)[0]) == 64
+    assert len(json.loads(serialized)["processed_ids"][0]) == 64
+    assert json.loads(serialized)["last_checked_date"] == "2026-11-29"
     restored = AgentService(gmail, CloudState(path), classifier, notifier)
-    assert restored.run_once()['skipped_already_processed'] == 1
+    assert restored.run_once()['retrieved'] == 0
 
 
 def test_corrupt_cloud_state_fails_closed(tmp_path):
