@@ -2,8 +2,8 @@ name: Gmail Email Alerts
 
 on:
   schedule:
-    # 09:00 Asia/Kolkata = 03:30 UTC
-    - cron: '30 3 * * *'
+    # 20:00 Asia/Kolkata = 14:30 UTC (GitHub may delay scheduled runs)
+    - cron: '30 14 * * *'
   workflow_dispatch:
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
     env:
       EMAIL_STATE_PATH: .email-state/processed_ids.json
       GMAIL_TOKEN_PATH: .runtime/gmail-token.json
-      GMAIL_SEARCH_QUERY: ${{ vars.GMAIL_SEARCH_QUERY || 'in:inbox is:unread newer_than:1d' }}
+      MONITOR_START_DATE: '2026-11-29'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
