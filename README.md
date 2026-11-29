@@ -90,7 +90,7 @@ Edit `.env`:
 ```env
 DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/YOUR_ID/YOUR_TOKEN"
 GMAIL_CREDENTIALS_PATH="credentials.json"
-GMAIL_SEARCH_QUERY="in:inbox is:unread newer_than:1d"
+MONITOR_START_DATE="2026-11-29"
 CHECK_INTERVAL_SECONDS=300
 ```
 
@@ -124,10 +124,10 @@ python main.py --test-discord
 
 ### GitHub Actions (cloud hosting)
 
-Follow [the Gmail authorization and GitHub Actions setup guide](docs/GITHUB_ACTIONS_SETUP.md). The included workflow runs once daily at 9 AM IST after you configure its two repository secrets and set `EMAIL_MONITOR_ENABLED=true`. It keeps hashed duplicate-tracking state on a separate branch, preserves completed deliveries after partial failures, and does not commit email content or credentials.
+Follow [the Gmail authorization and GitHub Actions setup guide](docs/GITHUB_ACTIONS_SETUP.md). The included workflow runs once daily at approximately 8 PM IST after you configure its two repository secrets and set `EMAIL_MONITOR_ENABLED=true`. It keeps hashed duplicate-tracking state and the last successfully checked date on a separate branch, preserves completed deliveries after partial failures, and does not commit email content or credentials.
 
 ### Start Continuous Monitoring
-Runs every 300 seconds (or configured interval):
+Wakes every 300 seconds (or configured interval); processes pending calendar dates when due at 8 PM IST:
 ```bash
 python main.py
 ```
@@ -159,4 +159,6 @@ The tests cover classification, parsing, HTML sanitization, persistent deduplica
 
 Failed alerts remain eligible on the next cycle, including unsuccessful records created by older versions. Dry runs leave processed state unchanged and count previews separately from delivered alerts. Missing webhook configuration fails explicitly. Discord requests disable mentions, bound long email text to message/embed limits, request delivery confirmation, and retry rate limits and temporary server/network failures. A timeout after Discord accepts a message can still cause a duplicate on retry.
 
-`MAX_EMAILS_PER_POLL` controls Gmail's page size (1–500). All matching pages are scanned so processed unread messages cannot block other eligible emails. The default `in:inbox is:unread newer_than:1d` query includes only unread inbox emails from the last day. Emails already read or older than that window are excluded. The agent leaves emails unread; persistent tracking prevents duplicate alerts.
+`MAX_EMAILS_PER_POLL` controls Gmail's page size (1–500). All matching pages are scanned so processed unread messages cannot block other eligible emails. Daily monitoring starts on **29 November 2026** (`MONITOR_START_DATE`). At approximately **8 PM IST**, it queries only unread emails received on that IST calendar date, including archived unread emails. It saves the completed date and checks the following date on the next evening. Emails before the start date are excluded. Gmail searches use epoch timestamps to avoid timezone ambiguity; the daily service builds its own query and does not use `GMAIL_SEARCH_QUERY` or its old rolling filter. The agent leaves emails unread; persistent tracking prevents duplicate alerts.
+
+Missed dates from the start date onward are checked oldest first. A failed Gmail listing, message fetch, or alert delivery leaves that date pending; completed alerts retain their duplicate tracking. Even an empty day is checkpointed. Dry runs do not save dates or processed messages. **Emails arriving after a date has been completed (normally after 8 PM) are excluded from future daily checks**, as the next evening checks only the next calendar date. GitHub may delay the scheduled run. Local and cloud state are independent.

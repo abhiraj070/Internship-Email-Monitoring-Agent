@@ -1,6 +1,6 @@
 # Gmail email alerts on GitHub Actions
 
-The `Gmail Email Alerts` workflow checks Gmail once daily at approximately 9 AM IST (03:30 UTC). It uses the email-alerts Discord webhook, separately from the internship listings bot. Scheduled runs remain skipped until repository variable `EMAIL_MONITOR_ENABLED` is set to `true`.
+The `Gmail Email Alerts` workflow checks Gmail once daily at approximately 8 PM IST (14:30 UTC). It uses the email-alerts Discord webhook, separately from the internship listings bot. Scheduled runs remain skipped until repository variable `EMAIL_MONITOR_ENABLED` is set to `true`.
 
 ## 1. Create Google credentials
 
@@ -47,18 +47,20 @@ The runner does not need a separate `credentials.json` secret: the authorized-us
 
 ## 4. Test, then enable the schedule
 
-1. Open [Actions](https://github.com/abhiraj070/Internship-Email-Monitoring-Agent/actions), select **Gmail Email Alerts**, then **Run workflow** on `main`. Manual runs are allowed before enabling the schedule.
+1. Open [Actions](https://github.com/abhiraj070/Internship-Email-Monitoring-Agent/actions), select **Gmail Email Alerts**, then **Run workflow** on `main`. Manual runs are allowed before enabling the schedule, but the current date is not checked before 8 PM IST.
 2. Confirm the run succeeds and relevant email alerts appear in the email-alerts Discord channel. A run with no relevant emails sends no message.
 3. Under **Settings > Secrets and variables > Actions > Variables**, add repository variable `EMAIL_MONITOR_ENABLED` with value `true`.
 
-Default cloud search: `in:inbox is:unread newer_than:1d`. This includes only unread inbox emails from the last day, excluding read emails and older mail. The live repository variable `GMAIL_SEARCH_QUERY` uses the same filter. The agent leaves emails unread and uses persistent tracking to avoid duplicate alerts. A rolling one-day window excludes older mail if a daily run is delayed or missed.
+The first calendar date is **29 November 2026**. At approximately 8 PM IST the agent checks all unread emails received on that date, sends relevant alerts, and saves the completed date. On 30 November it checks only unread emails received on 30 November, and so on. Older unread mail before the start date is excluded. The daily service constructs an explicit IST date window using epoch timestamps and ignores the old `GMAIL_SEARCH_QUERY` repository variable. It leaves emails unread and deduplicates delivered alerts.
+
+A missed run catches up pending dates oldest first. Listing, fetch, or delivery failures keep the failed date pending for retry; an empty successful day still advances the date. Emails arriving after a date has been completed (normally after 8 PM) are excluded from later daily checks. This follows the calendar-date-only rule, so late-evening mail will not roll into the next day.
 
 The workflow grants its built-in token `contents: write` so it can maintain the `email-monitor-state` branch. If repository rules block that branch or token writes, the checkpoint step fails; adjust those rules before relying on unattended runs.
 
 ## Persistence and operational limits
 
-- Only SHA-256 message-ID fingerprints are committed to `email-monitor-state`. Email subjects, senders, content, Gmail tokens, and Discord webhook URLs are never committed by the workflow. Public fingerprints still reveal counts and activity timing.
-- Completed deliveries are checkpointed even when later deliveries fail. Do not delete the state branch unless you intentionally want matching messages reconsidered. Separate local and cloud runs have separate tracking state.
+- Only SHA-256 message-ID fingerprints and the last successfully checked calendar date are committed to `email-monitor-state`. Email subjects, senders, content, Gmail tokens, and Discord webhook URLs are never committed by the workflow. Public fingerprints still reveal counts and activity timing.
+- Completed deliveries are checkpointed even when later deliveries fail. Existing list-format state is migrated without losing fingerprints. Do not delete the state branch unless you intentionally want matching messages reconsidered. Separate local and cloud runs have separate tracking state.
 - Runs are serialized. A runner crash or a failed state push after Discord delivery can cause duplicate alerts on the next run; delivery is not exactly once.
 - Gmail authorization happens locally. Actions never opens a sign-in browser. If Google revokes or expires the refresh token, reauthorize locally and replace `GMAIL_TOKEN_JSON`.
 - GitHub schedules are best effort and can be delayed. Public repositories can have schedules disabled after 60 days of inactivity. Check the Actions page when alerts stop.
